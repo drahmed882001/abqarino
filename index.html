@@ -317,7 +317,7 @@
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="bcModeAllBtn" class="btn btn-primary" onclick="setBarcodeMode('all')">📋 كل المنتجات</button>
-              <button id="bcModeCustomBtn" class="btn btn-outline" onclick="setBarcodeMode('custom')">✨ باركود مخصص</button>
+              <button id="bcModeCustomBtn" class="btn btn-outline" onclick="setBarcodeMode('custom')">✨ ورقة الطباعة المجمعة (<span id="customBcCount">0</span>)</button>
             </div>
             <button class="btn btn-success" onclick="window.print()">🖨️ طباعة الملصقات (A4)</button>
           </div>
@@ -680,16 +680,28 @@
 
     function clearCustomBarcodes() { customBarcodes = []; renderBarcodes(); }
 
+    function addProductToPrintSheet(code, label) {
+      const qtyEl = document.getElementById('bcQty_' + code);
+      const copies = Math.max(1, parseInt(qtyEl ? qtyEl.value : '1', 10) || 1);
+      for (let i = 0; i < copies; i++) customBarcodes.push({ code, label });
+      document.getElementById('customBcCount').textContent = customBarcodes.length;
+    }
+
     function renderBarcodes() {
+      document.getElementById('customBcCount').textContent = customBarcodes.length;
       const grid = document.getElementById('barcodeGrid');
       const list = barcodeMode === 'all'
-        ? getFilteredItems().map(it => ({ code: it.code, label: it.name }))
-        : customBarcodes;
+        ? getFilteredItems().map(it => ({ code: it.code, label: it.name, canAdd: true }))
+        : customBarcodes.map((b, idx) => ({ ...b, idx }));
       if (!list.length) { grid.innerHTML = '<p class="no-print" style="color:var(--muted);">لا توجد ملصقات للعرض.</p>'; return; }
       grid.innerHTML = list.map(b => `
         <div class="sticker">
           <svg class="bc-svg" data-code="${b.code}"></svg>
           <div style="font-size:12px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${b.label || ''}</div>
+          ${b.canAdd ? `<div class="no-print" style="display:flex;gap:4px;justify-content:center;margin-top:6px;">
+            <input id="bcQty_${b.code}" type="number" min="1" value="1" style="width:48px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:6px;text-align:center;" />
+            <button class="btn btn-primary" style="padding:3px 8px;font-size:11px;" onclick="addProductToPrintSheet('${b.code}','${(b.label||'').replace(/'/g, "\\'")}')">➕ أضف للطباعة</button>
+          </div>` : `<button class="no-print" style="margin-top:4px;border:none;background:#fee2e2;color:#b91c1c;border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;" onclick="customBarcodes.splice(${b.idx},1);renderBarcodes()">حذف</button>`}
         </div>`).join('');
       document.querySelectorAll('.bc-svg').forEach(svg => {
         try { JsBarcode(svg, svg.dataset.code, { format: 'CODE128', width: 1.5, height: 38, fontSize: 11, margin: 2 }); } catch (e) {}
