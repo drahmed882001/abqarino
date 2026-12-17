@@ -507,8 +507,9 @@
       <h3 style="margin-top:0;color:var(--gold);">📷 وجّه الكاميرا على الباركود</h3>
       <div id="reader" style="width:100%;border-radius:12px;overflow:hidden;"></div>
       <p id="scannerMsg" style="font-size:13px;color:var(--muted);text-align:center;margin:10px 0;">هيلقط الباركود تلقائياً ويعمل صوت تنبيه أول ما يشوفه...</p>
-      <div style="display:flex;gap:8px;margin-top:10px;">
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
         <button id="torchBtn" class="btn btn-outline" style="flex:1;justify-content:center;" onclick="toggleTorch()">🔦 تشغيل الفلاش</button>
+        <button id="switchCamBtn" class="btn btn-outline hidden" style="justify-content:center;" onclick="switchScannerCamera()">🔄 الكاميرا</button>
         <button class="btn btn-danger" style="flex:1;justify-content:center;" onclick="closeScanner()">إغلاق</button>
       </div>
     </div>
@@ -565,6 +566,8 @@
     let activeCategory = 'الكل';
     let qrScanner = null;
     let isTorchOn = false;
+    let scannerCams = [];
+    let scannerCamIdx = 0;
     let barcodeMode = 'all';
     let customBarcodes = [];
     let reportMode = 'top';
@@ -1192,25 +1195,58 @@
     async function toggleTorch() {
       if (!qrScanner) return;
       const nextState = !isTorchOn;
-      try {
-        await qrScanner.applyVideoConstraints({ advanced: [{ torch: nextState }] });
-        isTorchOn = nextState;
-        updateTorchBtn();
-        document.getElementById('scannerMsg').textContent = nextState ? 'تم تشغيل الفلاش 🔦' : 'تم إطفاء الفلاش';
-        return;
-      } catch (e1) {
+      const track = getActiveVideoTrack();
+      let lastErr = null;
+
+      const attempts = [
+        () => track && track.applyConstraints ? track.applyConstraints({ advanced: [{ torch: nextState }] }) : Promise.reject(new Error('no-track')),
+        () => qrScanner.applyVideoConstraints({ advanced: [{ torch: nextState }] }),
+        () => track && track.applyConstraints ? track.applyConstraints({ torch: nextState }) : Promise.reject(new Error('no-track'))
+      ];
+
+      for (const fn of attempts) {
         try {
-          const track = getActiveVideoTrack();
-          if (track && track.applyConstraints) {
-            await track.applyConstraints({ advanced: [{ torch: nextState }] });
-            isTorchOn = nextState;
-            updateTorchBtn();
-            document.getElementById('scannerMsg').textContent = nextState ? 'تم تشغيل الفلاش 🔦' : 'تم إطفاء الفلاش';
-            return;
-          }
-        } catch (e2) {}
+          await fn();
+          isTorchOn = nextState;
+          updateTorchBtn();
+          document.getElementById('scannerMsg').textContent = nextState ? 'تم تشغيل الفلاش 🔦' : 'تم إطفاء الفلاش';
+          return;
+        } catch (err) {
+          lastErr = err;
+        }
       }
-      document.getElementById('scannerMsg').textContent = 'الموبايل أو المتصفح مش بيدعم تشغيل الفلاش في الكاميرا دي.';
+
+      const camLabel = track && track.label ? track.label : '';
+      const errName = lastErr && lastErr.name ? lastErr.name : '';
+      document.getElementById('scannerMsg').textContent =
+        'الكاميرا الحالية مش مستجيبة للفلاش' +
+        (scannerCams.length > 1 ? ' — جرّب زر (🔄 الكاميرا) عشان تختار العدسة الرئيسية.' : '.') +
+        (camLabel || errName ? ' [' + [camLabel, errName].filter(Boolean).join(' / ') + ']' : '');
+    }
+
+    async function switchScannerCamera() {
+      if (!scannerCams || scannerCams.length < 2) return;
+      isTorchOn = false;
+      updateTorchBtn();
+      scannerCamIdx = (scannerCamIdx + 1) % scannerCams.length;
+      const nextCam = scannerCams[scannerCamIdx];
+      document.getElementById('scannerMsg').textContent = 'جاري التبديل للكاميرا: ' + (nextCam.label || (scannerCamIdx + 1)) + '...';
+      if (qrScanner) {
+        try { await qrScanner.stop(); } catch (e) {}
+      } else {
+        qrScanner = new Html5Qrcode('reader', { experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+      }
+      try {
+        await qrScanner.start(
+          nextCam.id,
+          { fps: 15, qrbox: { width: 260, height: 130 } },
+          decodedText => { playBeep(); document.getElementById('searchInput').value = decodedText; closeScanner(); renderAll(); },
+          () => {}
+        );
+        document.getElementById('scannerMsg').textContent = 'تم التبديل — جرّب زر الفلاش دلوقتي 🔦';
+      } catch (err) {
+        document.getElementById('scannerMsg').textContent = 'تعذر فتح الكاميرا دي: ' + err;
+      }
     }
 
     let bpScope = 'all';
@@ -1384,21 +1420,44 @@
       isTorchOn = false;
       updateTorchBtn();
       qrScanner = new Html5Qrcode('reader', { experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
-      Html5Qrcode.getCameras().then(cams => {
-        if (!cams || !cams.length) throw new Error('لا توجد كاميرا متاحة');
-        const camId = (cams.find(c => /back|rear|environment/i.test(c.label)) || cams[0]).id;
-        return qrScanner.start(camId, { fps: 15, qrbox: { width: 260, height: 130 } },
-          decodedText => {
-            playBeep();
-            document.getElementById('searchInput').value = decodedText;
-            closeScanner();
-            renderAll();
-          },
-          () => {}
-        );
-      }).catch(err => {
-        document.getElementById('scannerMsg').textContent = 'تأكد من السماح للكاميرا في المتصفح: ' + err;
-      });
+
+      const onScan = decodedText => {
+        playBeep();
+        document.getElementById('searchInput').value = decodedText;
+        closeScanner();
+        renderAll();
+      };
+      const cfg = { fps: 15, qrbox: { width: 260, height: 130 } };
+
+      const loadCamList = () => {
+        Html5Qrcode.getCameras().then(cams => {
+          const backCams = (cams || []).filter(c => /back|rear|environment/i.test(c.label));
+          scannerCams = backCams.length > 0 ? backCams : (cams || []);
+          const swBtn = document.getElementById('switchCamBtn');
+          if (swBtn) swBtn.classList.toggle('hidden', scannerCams.length < 2);
+          const activeTrack = getActiveVideoTrack();
+          if (activeTrack && activeTrack.label) {
+            const idx = scannerCams.findIndex(c => c.label === activeTrack.label);
+            if (idx >= 0) scannerCamIdx = idx;
+          }
+        }).catch(() => {});
+      };
+
+      qrScanner.start({ facingMode: 'environment' }, cfg, onScan, () => {})
+        .then(loadCamList)
+        .catch(() => {
+          Html5Qrcode.getCameras().then(cams => {
+            if (!cams || !cams.length) throw new Error('لا توجد كاميرا متاحة');
+            scannerCams = cams;
+            const swBtn = document.getElementById('switchCamBtn');
+            if (swBtn) swBtn.classList.toggle('hidden', scannerCams.length < 2);
+            const camIdx = cams.findIndex(c => /back|rear|environment/i.test(c.label));
+            scannerCamIdx = camIdx >= 0 ? camIdx : 0;
+            return qrScanner.start(cams[scannerCamIdx].id, cfg, onScan, () => {});
+          }).catch(err => {
+            document.getElementById('scannerMsg').textContent = 'تأكد من السماح للكاميرا في المتصفح: ' + err;
+          });
+        });
     }
 
     function closeScanner() {
