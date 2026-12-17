@@ -1196,32 +1196,46 @@
       if (!qrScanner) return;
       const nextState = !isTorchOn;
       const track = getActiveVideoTrack();
+      if (!track) {
+        document.getElementById('scannerMsg').textContent = 'الكاميرا لسه بتفتح، استنى ثانية وجرب تاني.';
+        return;
+      }
+
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
       let lastErr = null;
 
-      const attempts = [
-        () => track && track.applyConstraints ? track.applyConstraints({ advanced: [{ torch: nextState }] }) : Promise.reject(new Error('no-track')),
-        () => qrScanner.applyVideoConstraints({ advanced: [{ torch: nextState }] }),
-        () => track && track.applyConstraints ? track.applyConstraints({ torch: nextState }) : Promise.reject(new Error('no-track'))
-      ];
-
-      for (const fn of attempts) {
+      try {
+        await track.applyConstraints({ advanced: [{ torch: nextState }] });
+      } catch (e1) {
+        lastErr = e1;
         try {
-          await fn();
-          isTorchOn = nextState;
-          updateTorchBtn();
-          document.getElementById('scannerMsg').textContent = nextState ? 'تم تشغيل الفلاش 🔦' : 'تم إطفاء الفلاش';
-          return;
-        } catch (err) {
-          lastErr = err;
+          await qrScanner.applyVideoConstraints({ advanced: [{ torch: nextState }] });
+          lastErr = null;
+        } catch (e2) {
+          lastErr = e2;
         }
       }
 
-      const camLabel = track && track.label ? track.label : '';
-      const errName = lastErr && lastErr.name ? lastErr.name : '';
-      document.getElementById('scannerMsg').textContent =
-        'الكاميرا الحالية مش مستجيبة للفلاش' +
-        (scannerCams.length > 1 ? ' — جرّب زر (🔄 الكاميرا) عشان تختار العدسة الرئيسية.' : '.') +
-        (camLabel || errName ? ' [' + [camLabel, errName].filter(Boolean).join(' / ') + ']' : '');
+      const settings = track.getSettings ? track.getSettings() : {};
+      const actualTorch = settings.torch === true;
+      const diag = `cam: ${track.label || '؟'} | caps.torch: ${caps.torch} | actual: ${settings.torch}` + (lastErr ? ` | err: ${lastErr.name || lastErr.message}` : '');
+
+      if (nextState && actualTorch) {
+        isTorchOn = true;
+        updateTorchBtn();
+        document.getElementById('scannerMsg').textContent = 'الفلاش شغال فعلاً 🔦';
+      } else if (!nextState && !actualTorch) {
+        isTorchOn = false;
+        updateTorchBtn();
+        document.getElementById('scannerMsg').textContent = 'تم إطفاء الفلاش.';
+      } else {
+        isTorchOn = false;
+        updateTorchBtn();
+        document.getElementById('scannerMsg').textContent =
+          'الفلاش مشتغلش على العدسة/المتصفح ده. ' +
+          (scannerCams.length > 1 ? 'جرّب زر (🔄 الكاميرا) وشوف عدسة تانية. ' : '') +
+          '(' + diag + ')';
+      }
     }
 
     async function switchScannerCamera() {
@@ -1431,8 +1445,7 @@
 
       const loadCamList = () => {
         Html5Qrcode.getCameras().then(cams => {
-          const backCams = (cams || []).filter(c => /back|rear|environment/i.test(c.label));
-          scannerCams = backCams.length > 0 ? backCams : (cams || []);
+          scannerCams = cams || [];
           const swBtn = document.getElementById('switchCamBtn');
           if (swBtn) swBtn.classList.toggle('hidden', scannerCams.length < 2);
           const activeTrack = getActiveVideoTrack();
