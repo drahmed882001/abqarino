@@ -272,7 +272,7 @@
       </div>
 
       <div id="tab-reports" class="hidden">
-        <div class="kpi-grid no-print">
+        <div id="stockKpiGrid" class="kpi-grid no-print">
           <div class="kpi-card"><div>إجمالي القطع بالمخزن</div><div class="kpi-val" id="repTotalStock">0</div></div>
           <div class="kpi-card"><div>إجمالي القطع المباعة</div><div class="kpi-val" style="color:#4ade80;" id="repTotalSold">0</div></div>
           <div class="kpi-card"><div>أصناف اتحركت (اتباعت)</div><div class="kpi-val" id="repMovedCount">0</div></div>
@@ -283,8 +283,38 @@
             <button id="repBtnTop" class="btn btn-primary" onclick="setReportMode('top')">🔥 الأكثر مبيعاً</button>
             <button id="repBtnZero" class="btn btn-outline" onclick="setReportMode('zero')">🧊 لم يُبع بعد</button>
             <button id="repBtnAudit" class="btn btn-outline" onclick="setReportMode('audit')">📋 قائمة الجرد السريع</button>
+            <button id="repBtnSales" class="btn btn-outline" onclick="setReportMode('sales')">💰 تقرير المبيعات</button>
           </div>
           <button class="btn btn-success" onclick="window.print()">🖨️ طباعة التقرير / كشف الجرد</button>
+        </div>
+        <div id="salesPeriodPanel" class="hidden" style="margin-bottom:14px;">
+          <div class="no-print" style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+              <button id="spBtnAll" class="btn btn-primary" onclick="setSalesPeriod('all')">📅 من أول الافتتاح</button>
+              <button id="spBtnToday" class="btn btn-outline" onclick="setSalesPeriod('today')">اليوم</button>
+              <button id="spBtnThisMonth" class="btn btn-outline" onclick="setSalesPeriod('thisMonth')">هذا الشهر</button>
+              <button id="spBtnLastMonth" class="btn btn-outline" onclick="setSalesPeriod('lastMonth')">الشهر الماضي</button>
+              <button id="spBtnMonth" class="btn btn-outline" onclick="setSalesPeriod('month')">شهر محدد</button>
+              <button id="spBtnRange" class="btn btn-outline" onclick="setSalesPeriod('range')">فترة مخصصة</button>
+            </div>
+            <div id="spMonthWrap" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <label style="font-size:13px;color:var(--muted);">اختر الشهر:</label>
+              <input id="repMonthInput" type="month" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:'Cairo',sans-serif;" onchange="renderReports()" />
+            </div>
+            <div id="spRangeWrap" class="hidden" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <label style="font-size:13px;color:var(--muted);">من تاريخ:</label>
+              <input id="repFromDate" type="date" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:'Cairo',sans-serif;" onchange="renderReports()" />
+              <label style="font-size:13px;color:var(--muted);">إلى تاريخ:</label>
+              <input id="repToDate" type="date" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:'Cairo',sans-serif;" onchange="renderReports()" />
+            </div>
+          </div>
+          <h3 id="salesPeriodTitle" style="margin:0 0 10px;color:var(--gold);font-size:16px;">تقرير المبيعات — من أول الافتتاح</h3>
+          <div class="kpi-grid">
+            <div class="kpi-card"><div>إجمالي المبيعات (المكتملة)</div><div class="kpi-val" id="repSalesTotal">0 ج.م</div></div>
+            <div class="kpi-card"><div>إجمالي التكلفة</div><div class="kpi-val" style="color:#94a3b8;" id="repSalesCost">0 ج.م</div></div>
+            <div class="kpi-card"><div>صافي الربح</div><div class="kpi-val" style="color:#4ade80;" id="repSalesProfit">0 ج.م</div></div>
+            <div class="kpi-card"><div>عدد الفواتير المكتملة</div><div class="kpi-val" id="repSalesInvCount">0</div><div id="repSalesMeta" style="font-size:12px;color:var(--muted);margin-top:2px;">0 قطعة مباعة</div></div>
+          </div>
         </div>
         <div class="table-wrap"><table><thead id="reportsTableHead"></thead><tbody id="reportsTableBody"></tbody></table></div>
       </div>
@@ -400,7 +430,10 @@
       <h3 style="margin-top:0;color:var(--gold);">📷 وجّه الكاميرا على الباركود</h3>
       <div id="reader" style="width:100%;border-radius:12px;overflow:hidden;"></div>
       <p id="scannerMsg" style="font-size:13px;color:var(--muted);text-align:center;margin:10px 0;">هيلقط الباركود تلقائياً ويعمل صوت تنبيه أول ما يشوفه...</p>
-      <button class="btn btn-danger" style="width:100%;justify-content:center;" onclick="closeScanner()">إغلاق</button>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button id="torchBtn" class="btn btn-outline hidden" style="flex:1;justify-content:center;" onclick="toggleTorch()">🔦 تشغيل الفلاش</button>
+        <button class="btn btn-danger" style="flex:1;justify-content:center;" onclick="closeScanner()">إغلاق</button>
+      </div>
     </div>
   </div>
 
@@ -454,9 +487,11 @@
     let activeTab = 'pos';
     let activeCategory = 'الكل';
     let qrScanner = null;
+    let isTorchOn = false;
     let barcodeMode = 'all';
     let customBarcodes = [];
     let reportMode = 'top';
+    let salesPeriod = 'all';
     let pendingReturnInvId = '';
 
     async function callApi(action, data = {}) {
@@ -628,18 +663,130 @@
       document.getElementById('repBtnTop').className = mode === 'top' ? 'btn btn-primary' : 'btn btn-outline';
       document.getElementById('repBtnZero').className = mode === 'zero' ? 'btn btn-primary' : 'btn btn-outline';
       document.getElementById('repBtnAudit').className = mode === 'audit' ? 'btn btn-primary' : 'btn btn-outline';
+      document.getElementById('repBtnSales').className = mode === 'sales' ? 'btn btn-primary' : 'btn btn-outline';
+      document.getElementById('stockKpiGrid').classList.toggle('hidden', mode === 'sales');
+      document.getElementById('salesPeriodPanel').classList.toggle('hidden', mode !== 'sales');
+      if (mode === 'sales') {
+        const monthEl = document.getElementById('repMonthInput');
+        if (!monthEl.value) {
+          const now = new Date();
+          monthEl.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+        }
+        setSalesPeriod(salesPeriod);
+      } else {
+        renderReports();
+      }
+    }
+
+    function setSalesPeriod(period) {
+      salesPeriod = period;
+      const map = {
+        all: 'spBtnAll', today: 'spBtnToday', thisMonth: 'spBtnThisMonth',
+        lastMonth: 'spBtnLastMonth', month: 'spBtnMonth', range: 'spBtnRange'
+      };
+      Object.keys(map).forEach(k => {
+        document.getElementById(map[k]).className = k === period ? 'btn btn-primary' : 'btn btn-outline';
+      });
+      document.getElementById('spMonthWrap').classList.toggle('hidden', period !== 'month');
+      document.getElementById('spRangeWrap').classList.toggle('hidden', period !== 'range');
       renderReports();
     }
 
+    function formatMoney(v) {
+      return Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+
+    function getInvDatePart(dStr) {
+      const s = String(dStr || '').trim();
+      const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+      if (m) return m[1];
+      const dt = new Date(s);
+      if (!isNaN(dt)) {
+        return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+      }
+      return '';
+    }
+
     function renderReports() {
+      const head = document.getElementById('reportsTableHead');
+      const body = document.getElementById('reportsTableBody');
+
+      if (reportMode === 'sales') {
+        const now = new Date();
+        const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+        const thisMonthStr = todayStr.slice(0, 7);
+        const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const lastMonthStr = lm.getFullYear() + '-' + String(lm.getMonth() + 1).padStart(2, '0');
+        const pickedMonth = (document.getElementById('repMonthInput').value || thisMonthStr).trim();
+        const fromDate = (document.getElementById('repFromDate').value || '').trim();
+        const toDate = (document.getElementById('repToDate').value || '').trim();
+        const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+
+        let title = 'تقرير المبيعات — من أول الافتتاح';
+        if (salesPeriod === 'today') title = 'تقرير المبيعات — اليوم (' + todayStr + ')';
+        else if (salesPeriod === 'thisMonth') title = 'تقرير المبيعات — هذا الشهر (' + thisMonthStr + ')';
+        else if (salesPeriod === 'lastMonth') title = 'تقرير المبيعات — الشهر الماضي (' + lastMonthStr + ')';
+        else if (salesPeriod === 'month') title = 'تقرير المبيعات — شهر (' + pickedMonth + ')';
+        else if (salesPeriod === 'range') title = 'تقرير المبيعات — من ' + (fromDate || 'البداية') + ' إلى ' + (toDate || 'اليوم');
+        document.getElementById('salesPeriodTitle').textContent = title;
+
+        const matched = invoices.filter(inv => {
+          const dp = getInvDatePart(inv.date);
+          let okDate = true;
+          if (salesPeriod === 'today') okDate = dp === todayStr;
+          else if (salesPeriod === 'thisMonth') okDate = dp.startsWith(thisMonthStr);
+          else if (salesPeriod === 'lastMonth') okDate = dp.startsWith(lastMonthStr);
+          else if (salesPeriod === 'month') okDate = dp.startsWith(pickedMonth);
+          else if (salesPeriod === 'range') {
+            if (fromDate && dp < fromDate) okDate = false;
+            if (toDate && dp > toDate) okDate = false;
+          }
+          if (!okDate) return false;
+          if (!q) return true;
+          return [inv.invoiceId, inv.customerName, inv.customerPhone, inv.seller, inv.details]
+            .some(v => String(v || '').toLowerCase().includes(q));
+        });
+
+        const completed = matched.filter(inv => (inv.status || 'مكتملة') === 'مكتملة');
+        const returnedCount = matched.length - completed.length;
+        const totalSales = completed.reduce((s, inv) => s + (Number(inv.totalConsumer) || 0), 0);
+        const totalCost = completed.reduce((s, inv) => s + (Number(inv.totalCost) || 0), 0);
+        const totalProfit = completed.reduce((s, inv) => s + (Number(inv.profit) || 0), 0);
+        const totalQty = completed.reduce((s, inv) => s + (Number(inv.totalQty) || 0), 0);
+
+        document.getElementById('repSalesTotal').textContent = formatMoney(totalSales) + ' ج.م';
+        document.getElementById('repSalesCost').textContent = formatMoney(totalCost) + ' ج.م';
+        document.getElementById('repSalesProfit').textContent = formatMoney(totalProfit) + ' ج.م';
+        document.getElementById('repSalesInvCount').textContent = completed.length;
+        document.getElementById('repSalesMeta').textContent = totalQty + ' قطعة مباعة' + (returnedCount ? ' • مرتجع: ' + returnedCount : '');
+
+        head.innerHTML = '<tr><th>رقم الفاتورة</th><th>التاريخ</th><th>العميل</th><th>البائع</th><th>الأصناف</th><th>الكمية</th><th>الإجمالي</th><th>التكلفة</th><th>صافي الربح</th><th>الحالة</th></tr>';
+        body.innerHTML = matched.map(inv => {
+          const isDone = (inv.status || 'مكتملة') === 'مكتملة';
+          const statusBadge = isDone ? '<span class="badge badge-ok">مكتملة</span>' : '<span class="badge badge-low">' + (inv.status || 'مرتجع') + '</span>';
+          const cust = (inv.customerName || 'عميل نقدي') + (inv.customerPhone ? '<br><small style="color:var(--muted);">' + inv.customerPhone + '</small>' : '');
+          return `<tr>
+            <td><strong>${inv.invoiceId}</strong></td>
+            <td>${inv.date}</td>
+            <td>${cust}</td>
+            <td>${inv.seller || '-'}</td>
+            <td style="font-size:12px;">${inv.details || '-'}</td>
+            <td>${inv.totalQty || 0}</td>
+            <td><strong>${formatMoney(inv.totalConsumer)} ج.م</strong></td>
+            <td>${formatMoney(inv.totalCost)} ج.م</td>
+            <td style="color:${isDone ? '#4ade80' : 'var(--muted)'};"><strong>${formatMoney(inv.profit)} ج.م</strong></td>
+            <td>${statusBadge}</td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="10">مفيش فواتير في الفترة دي.</td></tr>';
+        return;
+      }
+
       document.getElementById('repTotalStock').textContent = items.reduce((s, i) => s + (i.qty || 0), 0);
       document.getElementById('repTotalSold').textContent = items.reduce((s, i) => s + (i.sold || 0), 0);
       document.getElementById('repMovedCount').textContent = items.filter(i => (i.sold || 0) > 0).length;
       document.getElementById('repZeroCount').textContent = items.filter(i => (i.sold || 0) === 0).length;
 
       const filtered = getFilteredItems();
-      const head = document.getElementById('reportsTableHead');
-      const body = document.getElementById('reportsTableBody');
 
       if (reportMode === 'top') {
         const sorted = [...filtered].filter(i => (i.sold || 0) > 0).sort((a, b) => b.sold - a.sold);
@@ -950,9 +1097,31 @@
       await refreshData();
     }
 
+    function updateTorchBtn() {
+      const btn = document.getElementById('torchBtn');
+      if (!btn) return;
+      btn.textContent = isTorchOn ? '🔦 إطفاء الفلاش' : '🔦 تشغيل الفلاش';
+      btn.className = isTorchOn ? 'btn btn-primary' : 'btn btn-outline';
+    }
+
+    async function toggleTorch() {
+      if (!qrScanner) return;
+      const nextState = !isTorchOn;
+      try {
+        await qrScanner.applyVideoConstraints({ advanced: [{ torch: nextState }] });
+        isTorchOn = nextState;
+        updateTorchBtn();
+      } catch (err) {
+        document.getElementById('scannerMsg').textContent = 'الموبايل أو المتصفح مش بيدعم تشغيل الفلاش مباشرة.';
+      }
+    }
+
     function openScanner() {
       document.getElementById('scannerBackdrop').style.display = 'flex';
       document.getElementById('scannerMsg').textContent = 'وجّه الكاميرا على الباركود، هيلقطه تلقائياً...';
+      isTorchOn = false;
+      const torchBtn = document.getElementById('torchBtn');
+      if (torchBtn) torchBtn.classList.add('hidden');
       qrScanner = new Html5Qrcode('reader', { experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
       Html5Qrcode.getCameras().then(cams => {
         if (!cams || !cams.length) throw new Error('لا توجد كاميرا متاحة');
@@ -966,6 +1135,14 @@
           },
           () => {}
         );
+      }).then(() => {
+        try {
+          const caps = qrScanner && qrScanner.getRunningTrackCapabilities ? qrScanner.getRunningTrackCapabilities() : null;
+          if (caps && caps.torch && torchBtn) {
+            torchBtn.classList.remove('hidden');
+            updateTorchBtn();
+          }
+        } catch (e) {}
       }).catch(err => {
         document.getElementById('scannerMsg').textContent = 'تأكد من السماح للكاميرا في المتصفح: ' + err;
       });
@@ -973,7 +1150,20 @@
 
     function closeScanner() {
       document.getElementById('scannerBackdrop').style.display = 'none';
-      if (qrScanner) { qrScanner.stop().catch(() => {}); qrScanner = null; }
+      const torchBtn = document.getElementById('torchBtn');
+      if (torchBtn) torchBtn.classList.add('hidden');
+      if (qrScanner) {
+        const s = qrScanner;
+        qrScanner = null;
+        if (isTorchOn) {
+          s.applyVideoConstraints({ advanced: [{ torch: false }] }).catch(() => {}).finally(() => {
+            s.stop().catch(() => {});
+          });
+        } else {
+          s.stop().catch(() => {});
+        }
+      }
+      isTorchOn = false;
     }
 
     function closeModal(id) { document.getElementById(id).style.display = 'none'; }
