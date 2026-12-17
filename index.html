@@ -1428,6 +1428,17 @@
       }
     }
 
+    function pickBestRearCameraIndex(cams) {
+      if (!cams || !cams.length) return 0;
+      const isRear = c => /back|rear|environment/i.test(c.label || '');
+      let idx = cams.findIndex(c => isRear(c) && /\b0\b/.test(c.label || ''));
+      if (idx >= 0) return idx;
+      idx = cams.findIndex(c => isRear(c) && !/macro|ultra|wide|depth|tele|0\.5/i.test(c.label || ''));
+      if (idx >= 0) return idx;
+      idx = cams.findIndex(isRear);
+      return idx >= 0 ? idx : 0;
+    }
+
     function openScanner() {
       document.getElementById('scannerBackdrop').style.display = 'flex';
       document.getElementById('scannerMsg').textContent = 'وجّه الكاميرا على الباركود، هيلقطه تلقائياً...';
@@ -1443,34 +1454,19 @@
       };
       const cfg = { fps: 15, qrbox: { width: 260, height: 130 } };
 
-      const loadCamList = () => {
-        Html5Qrcode.getCameras().then(cams => {
-          scannerCams = cams || [];
-          const swBtn = document.getElementById('switchCamBtn');
-          if (swBtn) swBtn.classList.toggle('hidden', scannerCams.length < 2);
-          const activeTrack = getActiveVideoTrack();
-          if (activeTrack && activeTrack.label) {
-            const idx = scannerCams.findIndex(c => c.label === activeTrack.label);
-            if (idx >= 0) scannerCamIdx = idx;
-          }
-        }).catch(() => {});
-      };
-
-      qrScanner.start({ facingMode: 'environment' }, cfg, onScan, () => {})
-        .then(loadCamList)
-        .catch(() => {
-          Html5Qrcode.getCameras().then(cams => {
-            if (!cams || !cams.length) throw new Error('لا توجد كاميرا متاحة');
-            scannerCams = cams;
-            const swBtn = document.getElementById('switchCamBtn');
-            if (swBtn) swBtn.classList.toggle('hidden', scannerCams.length < 2);
-            const camIdx = cams.findIndex(c => /back|rear|environment/i.test(c.label));
-            scannerCamIdx = camIdx >= 0 ? camIdx : 0;
-            return qrScanner.start(cams[scannerCamIdx].id, cfg, onScan, () => {});
-          }).catch(err => {
+      Html5Qrcode.getCameras().then(cams => {
+        if (!cams || !cams.length) throw new Error('لا توجد كاميرا متاحة');
+        scannerCams = cams;
+        const swBtn = document.getElementById('switchCamBtn');
+        if (swBtn) swBtn.classList.toggle('hidden', scannerCams.length < 2);
+        scannerCamIdx = pickBestRearCameraIndex(cams);
+        return qrScanner.start(cams[scannerCamIdx].id, cfg, onScan, () => {});
+      }).catch(() => {
+        return qrScanner.start({ facingMode: 'environment' }, cfg, onScan, () => {})
+          .catch(err => {
             document.getElementById('scannerMsg').textContent = 'تأكد من السماح للكاميرا في المتصفح: ' + err;
           });
-        });
+      });
     }
 
     function closeScanner() {
