@@ -508,7 +508,7 @@
       <div id="reader" style="width:100%;border-radius:12px;overflow:hidden;"></div>
       <p id="scannerMsg" style="font-size:13px;color:var(--muted);text-align:center;margin:10px 0;">هيلقط الباركود تلقائياً ويعمل صوت تنبيه أول ما يشوفه...</p>
       <div style="display:flex;gap:8px;margin-top:10px;">
-        <button id="torchBtn" class="btn btn-outline hidden" style="flex:1;justify-content:center;" onclick="toggleTorch()">🔦 تشغيل الفلاش</button>
+        <button id="torchBtn" class="btn btn-outline" style="flex:1;justify-content:center;" onclick="toggleTorch()">🔦 تشغيل الفلاش</button>
         <button class="btn btn-danger" style="flex:1;justify-content:center;" onclick="closeScanner()">إغلاق</button>
       </div>
     </div>
@@ -1181,6 +1181,14 @@
       btn.className = isTorchOn ? 'btn btn-primary' : 'btn btn-outline';
     }
 
+    function getActiveVideoTrack() {
+      const video = document.querySelector('#reader video');
+      if (video && video.srcObject && video.srcObject.getVideoTracks) {
+        return video.srcObject.getVideoTracks()[0] || null;
+      }
+      return null;
+    }
+
     async function toggleTorch() {
       if (!qrScanner) return;
       const nextState = !isTorchOn;
@@ -1188,9 +1196,21 @@
         await qrScanner.applyVideoConstraints({ advanced: [{ torch: nextState }] });
         isTorchOn = nextState;
         updateTorchBtn();
-      } catch (err) {
-        document.getElementById('scannerMsg').textContent = 'الموبايل أو المتصفح مش بيدعم تشغيل الفلاش مباشرة.';
+        document.getElementById('scannerMsg').textContent = nextState ? 'تم تشغيل الفلاش 🔦' : 'تم إطفاء الفلاش';
+        return;
+      } catch (e1) {
+        try {
+          const track = getActiveVideoTrack();
+          if (track && track.applyConstraints) {
+            await track.applyConstraints({ advanced: [{ torch: nextState }] });
+            isTorchOn = nextState;
+            updateTorchBtn();
+            document.getElementById('scannerMsg').textContent = nextState ? 'تم تشغيل الفلاش 🔦' : 'تم إطفاء الفلاش';
+            return;
+          }
+        } catch (e2) {}
       }
+      document.getElementById('scannerMsg').textContent = 'الموبايل أو المتصفح مش بيدعم تشغيل الفلاش في الكاميرا دي.';
     }
 
     let bpScope = 'all';
@@ -1362,8 +1382,7 @@
       document.getElementById('scannerBackdrop').style.display = 'flex';
       document.getElementById('scannerMsg').textContent = 'وجّه الكاميرا على الباركود، هيلقطه تلقائياً...';
       isTorchOn = false;
-      const torchBtn = document.getElementById('torchBtn');
-      if (torchBtn) torchBtn.classList.add('hidden');
+      updateTorchBtn();
       qrScanner = new Html5Qrcode('reader', { experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
       Html5Qrcode.getCameras().then(cams => {
         if (!cams || !cams.length) throw new Error('لا توجد كاميرا متاحة');
@@ -1377,14 +1396,6 @@
           },
           () => {}
         );
-      }).then(() => {
-        try {
-          const caps = qrScanner && qrScanner.getRunningTrackCapabilities ? qrScanner.getRunningTrackCapabilities() : null;
-          if (caps && caps.torch && torchBtn) {
-            torchBtn.classList.remove('hidden');
-            updateTorchBtn();
-          }
-        } catch (e) {}
       }).catch(err => {
         document.getElementById('scannerMsg').textContent = 'تأكد من السماح للكاميرا في المتصفح: ' + err;
       });
@@ -1392,20 +1403,21 @@
 
     function closeScanner() {
       document.getElementById('scannerBackdrop').style.display = 'none';
-      const torchBtn = document.getElementById('torchBtn');
-      if (torchBtn) torchBtn.classList.add('hidden');
       if (qrScanner) {
         const s = qrScanner;
         qrScanner = null;
         if (isTorchOn) {
-          s.applyVideoConstraints({ advanced: [{ torch: false }] }).catch(() => {}).finally(() => {
-            s.stop().catch(() => {});
-          });
+          const track = getActiveVideoTrack();
+          const off = track && track.applyConstraints
+            ? track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {})
+            : s.applyVideoConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+          off.finally(() => { s.stop().catch(() => {}); });
         } else {
           s.stop().catch(() => {});
         }
       }
       isTorchOn = false;
+      updateTorchBtn();
     }
 
     function closeModal(id) { document.getElementById(id).style.display = 'none'; }
