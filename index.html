@@ -254,9 +254,12 @@
       </div>
 
       <div id="tab-inventory" class="hidden no-print">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
           <h3 style="margin:0;">📦 قائمة الأصناف (<span id="totalItemsCount">0</span>)</h3>
-          <button class="btn btn-primary" onclick="openItemModal()">➕ إضافة صنف جديد</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline" onclick="openBulkPriceModal()">📈 تعديل الأسعار بنسبة</button>
+            <button class="btn btn-primary" onclick="openItemModal()">➕ إضافة صنف جديد</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table>
@@ -421,6 +424,80 @@
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
         <button class="btn btn-outline" onclick="closeModal('itemModalBackdrop')">إلغاء</button>
         <button class="btn btn-primary" onclick="saveItemForm()">💾 حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تعديل الأسعار بنسبة مئوية -->
+  <div id="bulkPriceModalBackdrop" class="modal-backdrop">
+    <div class="modal" style="max-width:680px;max-height:92vh;overflow-y:auto;">
+      <h3 style="margin-top:0;color:var(--gold);">📈 تعديل الأسعار بنسبة مئوية</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>نوع التعديل</label>
+          <select id="bpDirection" onchange="renderBulkPricePreview()">
+            <option value="up">زيادة أسعار (+)</option>
+            <option value="down">تخفيض أسعار (-)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>النسبة المئوية (%)</label>
+          <input id="bpPercent" type="number" step="0.5" min="0.1" value="10" oninput="renderBulkPricePreview()" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>الأسعار المستهدفة</label>
+          <select id="bpTarget" onchange="renderBulkPricePreview()">
+            <option value="consumer">سعر المستهلك فقط</option>
+            <option value="cost">سعر التكلفة فقط</option>
+            <option value="both">الاثنين معاً (التكلفة والمستهلك)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>التقريب</label>
+          <select id="bpRound" onchange="renderBulkPricePreview()">
+            <option value="1">لأقرب جنيه</option>
+            <option value="5">لأقرب 5 جنيه</option>
+            <option value="10">لأقرب 10 جنيه</option>
+            <option value="0">بدون تقريب (كسور)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>نطاق التطبيق</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          <button type="button" id="bpScopeAll" class="btn btn-primary" onclick="setBulkPriceScope('all')">كل الأصناف</button>
+          <button type="button" id="bpScopeCat" class="btn btn-outline" onclick="setBulkPriceScope('category')">فئة معينة</button>
+          <button type="button" id="bpScopeCustom" class="btn btn-outline" onclick="setBulkPriceScope('custom')">أصناف محددة يدوياً</button>
+        </div>
+      </div>
+      <div id="bpCatWrap" class="form-group hidden">
+        <label>اختر الفئة</label>
+        <select id="bpCategory" onchange="renderBulkPricePreview()"></select>
+      </div>
+      <div id="bpCustomWrap" class="hidden" style="margin-bottom:12px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center;">
+          <input id="bpSearch" type="text" placeholder="ابحث عن صنف بالاسم أو الكود..." style="flex:1;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:'Cairo',sans-serif;" oninput="renderBulkPriceChecklist()" />
+          <button type="button" class="btn btn-outline" style="padding:6px 10px;font-size:12px;" onclick="toggleAllBulkChecks(true)">تحديد الظاهر</button>
+          <button type="button" class="btn btn-outline" style="padding:6px 10px;font-size:12px;" onclick="toggleAllBulkChecks(false)">إلغاء الكل</button>
+        </div>
+        <div id="bpChecklist" style="max-height:170px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--bg);"></div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:13px;color:var(--gold);">معاينة قبل التطبيق (<span id="bpPreviewCount">0</span> صنف هيتعدل)</strong>
+        </div>
+        <div style="max-height:190px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;">
+          <table style="font-size:12px;">
+            <thead><tr><th>الصنف</th><th>سعر المستهلك</th><th>سعر التكلفة</th></tr></thead>
+            <tbody id="bpPreviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+        <button id="bpApplyBtn" class="btn btn-success" style="flex:1;justify-content:center;" onclick="applyBulkPriceChange()">✅ تطبيق التعديل</button>
+        <button class="btn btn-outline" onclick="closeModal('bulkPriceModalBackdrop')">إلغاء</button>
       </div>
     </div>
   </div>
@@ -1113,6 +1190,171 @@
         updateTorchBtn();
       } catch (err) {
         document.getElementById('scannerMsg').textContent = 'الموبايل أو المتصفح مش بيدعم تشغيل الفلاش مباشرة.';
+      }
+    }
+
+    let bpScope = 'all';
+    let bpSelectedCodes = new Set();
+
+    function openBulkPriceModal() {
+      bpScope = 'all';
+      bpSelectedCodes = new Set();
+      document.getElementById('bpDirection').value = 'up';
+      document.getElementById('bpPercent').value = '10';
+      document.getElementById('bpTarget').value = 'consumer';
+      document.getElementById('bpRound').value = '1';
+      document.getElementById('bpSearch').value = '';
+      const cats = [...new Set(items.map(i => i.category || 'إكسسوارات'))].sort();
+      document.getElementById('bpCategory').innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+      setBulkPriceScope('all');
+      document.getElementById('bulkPriceModalBackdrop').style.display = 'flex';
+    }
+
+    function setBulkPriceScope(scope) {
+      bpScope = scope;
+      document.getElementById('bpScopeAll').className = scope === 'all' ? 'btn btn-primary' : 'btn btn-outline';
+      document.getElementById('bpScopeCat').className = scope === 'category' ? 'btn btn-primary' : 'btn btn-outline';
+      document.getElementById('bpScopeCustom').className = scope === 'custom' ? 'btn btn-primary' : 'btn btn-outline';
+      document.getElementById('bpCatWrap').classList.toggle('hidden', scope !== 'category');
+      document.getElementById('bpCustomWrap').classList.toggle('hidden', scope !== 'custom');
+      if (scope === 'custom') renderBulkPriceChecklist();
+      renderBulkPricePreview();
+    }
+
+    function getBulkCheckVisibleItems() {
+      const q = (document.getElementById('bpSearch').value || '').trim().toLowerCase();
+      return items.filter(it => !q || String(it.name || '').toLowerCase().includes(q) || String(it.code || '').toLowerCase().includes(q));
+    }
+
+    function renderBulkPriceChecklist() {
+      const list = getBulkCheckVisibleItems();
+      const wrap = document.getElementById('bpChecklist');
+      if (!list.length) {
+        wrap.innerHTML = '<div style="font-size:12px;color:var(--muted);text-align:center;padding:8px;">مفيش أصناف مطابقة للبحث.</div>';
+        return;
+      }
+      wrap.innerHTML = list.map(it => {
+        const checked = bpSelectedCodes.has(it.code) ? 'checked' : '';
+        const pInfo = it.consumerPrice !== '' ? it.consumerPrice + ' ج.م' : 'بدون سعر';
+        return `<label style="display:flex;align-items:center;gap:8px;padding:5px 4px;border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer;font-size:13px;">
+          <input type="checkbox" ${checked} onchange="toggleBulkCode('${it.code}', this.checked)" />
+          <span style="flex:1;"><strong>${it.name}</strong> <small style="color:var(--muted);">(${it.code})</small></span>
+          <span style="color:var(--gold);font-size:12px;">${pInfo}</span>
+        </label>`;
+      }).join('');
+    }
+
+    function toggleBulkCode(code, isChecked) {
+      if (isChecked) bpSelectedCodes.add(code);
+      else bpSelectedCodes.delete(code);
+      renderBulkPricePreview();
+    }
+
+    function toggleAllBulkChecks(check) {
+      if (check) {
+        getBulkCheckVisibleItems().forEach(it => bpSelectedCodes.add(it.code));
+      } else {
+        bpSelectedCodes.clear();
+      }
+      renderBulkPriceChecklist();
+      renderBulkPricePreview();
+    }
+
+    function calcAdjustedPrice(val, signedPct, roundStep) {
+      if (val === '' || val === null || val === undefined) return '';
+      const num = Number(val);
+      if (isNaN(num) || num <= 0) return val;
+      let res = num * (1 + signedPct / 100);
+      if (roundStep > 0) res = Math.round(res / roundStep) * roundStep;
+      else res = Math.round(res * 100) / 100;
+      return res;
+    }
+
+    function getBulkScopeItems() {
+      if (bpScope === 'all') return items;
+      if (bpScope === 'category') {
+        const cat = document.getElementById('bpCategory').value;
+        return items.filter(i => (i.category || 'إكسسوارات') === cat);
+      }
+      return items.filter(i => bpSelectedCodes.has(i.code));
+    }
+
+    function getBulkSignedPct() {
+      const dir = document.getElementById('bpDirection').value;
+      const pct = Math.abs(parseFloat(document.getElementById('bpPercent').value) || 0);
+      return dir === 'down' ? -pct : pct;
+    }
+
+    function renderBulkPricePreview() {
+      const signedPct = getBulkSignedPct();
+      const target = document.getElementById('bpTarget').value;
+      const roundStep = Number(document.getElementById('bpRound').value) || 0;
+      const scoped = getBulkScopeItems();
+
+      const previewRows = scoped.filter(it => {
+        const hasCons = it.consumerPrice !== '' && Number(it.consumerPrice) > 0;
+        const hasCost = it.costPrice !== '' && Number(it.costPrice) > 0;
+        if (target === 'consumer') return hasCons;
+        if (target === 'cost') return hasCost;
+        return hasCons || hasCost;
+      });
+
+      document.getElementById('bpPreviewCount').textContent = previewRows.length;
+      document.getElementById('bpApplyBtn').textContent = `✅ تطبيق التعديل على (${previewRows.length}) صنف`;
+
+      const body = document.getElementById('bpPreviewBody');
+      if (!previewRows.length) {
+        body.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--muted);">مفيش أصناف مسعّرة مطابقة لاختيارك.</td></tr>';
+        return;
+      }
+      body.innerHTML = previewRows.slice(0, 60).map(it => {
+        const consCell = (it.consumerPrice !== '' && Number(it.consumerPrice) > 0)
+          ? ((target === 'consumer' || target === 'both')
+              ? `${it.consumerPrice} ← <strong style="color:#4ade80;">${calcAdjustedPrice(it.consumerPrice, signedPct, roundStep)}</strong>`
+              : `${it.consumerPrice}`)
+          : '-';
+        const costCell = (it.costPrice !== '' && Number(it.costPrice) > 0)
+          ? ((target === 'cost' || target === 'both')
+              ? `${it.costPrice} ← <strong style="color:var(--gold);">${calcAdjustedPrice(it.costPrice, signedPct, roundStep)}</strong>`
+              : `${it.costPrice}`)
+          : '-';
+        return `<tr><td><strong>${it.name}</strong></td><td>${consCell}</td><td>${costCell}</td></tr>`;
+      }).join('') + (previewRows.length > 60 ? `<tr><td colspan="3" style="text-align:center;color:var(--muted);">... و ${previewRows.length - 60} صنف إضافي</td></tr>` : '');
+    }
+
+    async function applyBulkPriceChange() {
+      const signedPct = getBulkSignedPct();
+      if (!signedPct || isNaN(signedPct)) return alert('اكتب نسبة مئوية صحيحة أكبر من صفر');
+      if (signedPct <= -100) return alert('نسبة التخفيض لازم تكون أقل من 100%');
+      const target = document.getElementById('bpTarget').value;
+      const roundStep = Number(document.getElementById('bpRound').value) || 0;
+      const scoped = getBulkScopeItems();
+      if (!scoped.length) return alert('اختار صنف واحد على الأقل');
+
+      const labelDir = signedPct > 0 ? `زيادة ${signedPct}%` : `تخفيض ${Math.abs(signedPct)}%`;
+      const labelTarget = target === 'consumer' ? 'سعر المستهلك' : (target === 'cost' ? 'سعر التكلفة' : 'التكلفة والمستهلك');
+      if (!confirm(`متأكد إنك عايز تطبق ${labelDir} على ${labelTarget} لعدد ${scoped.length} صنف؟`)) return;
+
+      const btn = document.getElementById('bpApplyBtn');
+      btn.disabled = true;
+      btn.textContent = 'جاري التحديث...';
+      try {
+        const res = await callApi('bulkAdjustPrices', {
+          creds,
+          payload: {
+            percent: signedPct,
+            target,
+            roundStep,
+            applyAll: bpScope === 'all',
+            codes: bpScope === 'all' ? [] : scoped.map(i => i.code)
+          }
+        });
+        if (!res.ok) return alert(res.error || 'حصل خطأ');
+        closeModal('bulkPriceModalBackdrop');
+        await refreshData();
+        alert(`تم تعديل أسعار ${res.updatedCount} صنف بنجاح! ✅`);
+      } finally {
+        btn.disabled = false;
       }
     }
 
